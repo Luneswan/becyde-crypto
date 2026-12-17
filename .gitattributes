@@ -1,0 +1,3 @@
+# byte-exact: verify.mjs hashes these files, so they must keep LF line endings on every system
+* text eol=lf
+vendor/bls.js -text
