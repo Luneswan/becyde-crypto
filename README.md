@@ -12,6 +12,7 @@ can't open. This repo holds the parts that do the locking:
 | [`tlock.js`](tlock.js) | Replies sealed until a date, using drand's public time-lock beacon |
 | [`vendor/bls.js`](vendor/bls.js) | The BLS12-381 maths for `tlock.js`: [@noble/curves](https://github.com/paulmillr/noble-curves), bundled unchanged |
 | [`transparency-key.js`](transparency-key.js) | The public key that signs each release of the site |
+| [`collector/`](collector) | Always on: a small Worker you run in your own Cloudflare account that sends a form's replies to your app with your devices off |
 
 How each piece works, and what the server can and can't see, is in [CRYPTO.md](CRYPTO.md).
 
@@ -46,6 +47,12 @@ node decrypt.mjs reply <owner key .json> <ciphertext file>
 ```
 
 Needs Node 20 or newer. No other dependencies; `esbuild` is only used by `verify`.
+
+## Send replies to your app around the clock
+
+[`collector/`](collector) holds a Cloudflare Worker you deploy in your own account. It opens a form's new replies
+with the form's keys and posts them to Zapier, Make, Slack, Discord or any webhook. Setup steps are in
+[collector/README.md](collector/README.md).
 
 ## Reporting a problem
 
