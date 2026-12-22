@@ -1,0 +1,19 @@
+# The becyde collector (collector/README.md). One click: the Deploy to Cloudflare button in the README.
+# By hand: npx wrangler deploy, then npx wrangler secret put BECYDE_KEY
+name = "becyde-collector"
+main = "collector/worker.js"
+compatibility_date = "2026-06-01"
+workers_dev = true
+
+# one job at a time, and a memory of what was sent: a Durable Object (free plan, SQLite storage)
+[[durable_objects.bindings]]
+name = "COLLECTOR"
+class_name = "Collector"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Collector"]
+
+# the fallback, in case a ping from becyde was missed
+[triggers]
+crons = ["*/5 * * * *"]

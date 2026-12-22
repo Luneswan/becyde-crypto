@@ -120,21 +120,28 @@ export async function verify(pubJwk, msg, sig) {
 // ---------- a form's own password ----------
 // The questions sit in a second box locked by the password, inside the one the link's key opens: the
 // link alone shows the title, and the server has neither key.
+// The box's salt comes from the link key: unique to each form and the same on every save, so a stretched
+// password keeps working across edits. That lets a collector carry the stretched key, never the password.
+export async function formSalt(key) {
+  return b64u.enc(new Uint8Array(await C.digest("SHA-256", te.encode("becyde form password salt|" + key))).slice(0, 16));
+}
 let pwKey = null;
 export async function sealDoc(key, doc, ownerPub) {
   const full = { ...doc, ownerPub }, s = doc.settings || {};
   if (s.access !== "password") return seal(key, full);
   const pw = s.password || "";
   if (pw.length < 6) throw new Error("password needed");
-  if (!pwKey || pwKey.pw !== pw || pwKey.key !== key) { const salt = b64u.enc(rand(16)); pwKey = { pw, key, salt, enc: (await stretch(pw, salt)).enc }; }
+  if (!pwKey || pwKey.pw !== pw || pwKey.key !== key) { const salt = await formSalt(key); pwKey = { pw, key, salt, enc: (await stretch(pw, salt)).enc }; }
   const t = doc.theme || {};
   return seal(key, { lock: 1, salt: pwKey.salt, title: doc.title, desc: doc.desc,
     theme: { accent: t.accent, font: t.font, base: t.base, bg: t.bg === "image" ? "tint" : t.bg }, box: await seal(pwKey.enc, full) });
 }
-// throws { lock } when it needs a password none of `pws` opens
-export async function openDoc(key, blob, pws = []) {
+// throws { lock } when it needs a password none of `pws` opens. `stretched` ([{ s: salt, k: key }]) are
+// passwords already run through stretch(), tried first: no 600k-round wait (a collector has no time for one).
+export async function openDoc(key, blob, pws = [], stretched = []) {
   const d = await open(key, blob);
   if (!d.lock) return d;
+  for (const x of stretched) if (x && x.s === d.salt) try { return await open(x.k, d.box); } catch {}
   for (const pw of pws) if (pw) try { return await open((await stretch(pw, d.salt)).enc, d.box); } catch {}
   throw Object.assign(new Error("locked"), { lock: d });
 }

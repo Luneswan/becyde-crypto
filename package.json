@@ -16,5 +16,15 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "cloudflare": {
+    "bindings": {
+      "BECYDE_KEY": {
+        "description": "The collector key from becyde (the form's replies \u2192 Send to an app \u2192 Always on). It starts with bcol1. Keep it secret: it opens this form's replies."
+      },
+      "COLLECTOR": {
+        "description": "Runs one job at a time and remembers which replies were sent. Nothing to set."
+      }
+    }
   }
 }
