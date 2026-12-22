@@ -14,6 +14,7 @@
 
 import { openFrom, openDoc, verify, b64u } from "../crypto.js";
 import { blobSealed, openBlob } from "../tlock.js";
+import { tableOf, tableWriter } from "./tables.js";
 
 export const API = "https://becyde.com/api/";
 export const LIMITS = { requests: 40, replies: 10, sealed: 1, page: 10, tries: 3 };
@@ -61,13 +62,15 @@ const memory = () => {
 };
 export const memoryStore = memory;
 
-export async function run(env, { fetcher = fetch, store = memory(), limits = LIMITS, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)) } = {}) {
+export async function run(env, { fetcher = fetch, store = memory(), limits = LIMITS, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)), deliver = null } = {}) {
+  // deliver(fields, id): hand each reply to your own code instead of posting it to a link (../read.mjs)
   const api = String(env.BECYDE_API || API); // BECYDE_API: tests only, a local copy of becyde
   const k = readKey(env.BECYDE_KEY);
   const to = String(env.SEND_TO || k.to || "").trim();
   const local = !!env.BECYDE_API && /^http:\/\/127\.0\.0\.1:\d+\//.test(to); // tests only: a catch server on this machine
-  if (!local && !/^https:\/\/[^\s/]+\.[^\s/]+/.test(to)) throw new Stop("No webhook link. Set SEND_TO to the link from Zapier, Make, Slack or Discord.", "key");
-  const kind = kindOf(to);
+  if (!deliver && !local && !/^https:\/\/[^\s/]+\.[^\s/]+/.test(to)) throw new Stop("No webhook link. Set SEND_TO to the link from Zapier, Make, Slack or Discord, or your Notion or Airtable link.", "key");
+  const kind = kindOf(to), db = deliver ? null : tableOf(to), auth = String(env.SEND_KEY || k.auth || "").trim();
+  if (db && !auth) throw new Stop(db.name + " needs an access token. Make a new collector key in becyde with the token, or set SEND_KEY.", "key");
 
   // every outgoing request goes through here: counted (the free plan allows 50 per run) and given a time limit
   let left = limits.requests;
@@ -87,6 +90,14 @@ export async function run(env, { fetcher = fetch, store = memory(), limits = LIM
     if (r.status === 429) throw new Stop("becyde asked to slow down. Trying again soon.", "relay", retryAfter(r) || 60000);
     if (!r.ok) throw new Stop("becyde answered " + r.status + ". Trying again soon.", "relay", retryAfter(r));
     try { return await r.json(); } catch { throw new Stop("becyde's answer was cut short. Trying again soon.", "relay"); }
+  };
+  const write = db ? tableWriter(db, auth, { call, sleep }) : null;
+  // one reply to where it goes: your code, a table, or a webhook link. Returns how much it had to be shortened.
+  const send = async (h, reply, id) => {
+    if (deliver) { await deliver(body("json", h, reply, id, 0, k.id), id); return 0; }
+    if (!write) return post(kind, to, h, reply, id, k.id, call, sleep);
+    for (let level = reply.stub ? 2 : 0; level <= 2; level++) if (await write(body("json", h, reply, id, level, k.id))) return level;
+    throw new Stop(db.name + " refused the row. Check that its columns can be written to.", "link");
   };
   const ack = (id) => relay(`forms/${k.id}/ack`, { ids: [id] });
 
@@ -137,13 +148,13 @@ export async function run(env, { fetcher = fetch, store = memory(), limits = LIM
         if (!p || typeof p !== "object") { out.skipped++; await ack(r.id); continue; } // not for these keys, or changed: the app drops these too
         const reply = clean(p, r);
         if (reply.handleClaim) reply.handle = await checked(reply, call, api, handles);
-        const level = await post(kind, to, head, reply, r.id, k.id, call, sleep);
+        const level = await send(head, reply, r.id);
         if (level > 0) out.short++;
       } catch (e) {
-        if (e instanceof Stop) throw e;
+        if (e instanceof Stop || deliver) throw e; // your own code's error is yours to see; the reply waits
         // a reply this code can't handle: try again a few times, then send a note so the rest aren't held up
         if (!e.giveUp && (await store.tried(r.id)) <= limits.tries) throw new Stop("A reply couldn't be sent (" + String(e.message || e).slice(0, 80) + "). Trying again soon.", "bug");
-        await post(kind, to, head, { at: Number(r.created_at) || 0, answers: {}, stub: true }, r.id, k.id, call, sleep);
+        await send(head, { at: Number(r.created_at) || 0, answers: {}, stub: true }, r.id);
         out.short++;
       }
       await store.markSent(r.id);

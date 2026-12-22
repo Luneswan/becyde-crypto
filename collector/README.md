@@ -1,6 +1,6 @@
 # becyde collector
 
-Sends a form's replies to your app (Zapier, Make, Slack, Discord or any webhook) even when all your devices are
+Sends a form's replies to your app (Notion, Airtable, Zapier, Make, Slack, Discord or any webhook) even when all your devices are
 off. It runs in **your own** Cloudflare account, on the free plan, so the keys and the answers never pass through
 anyone else's servers.
 
@@ -67,6 +67,20 @@ One message per reply, in the format the link expects:
 Columns match the table becyde exports. Two questions with the same title become `Name` and `Name 2`. Answers to
 questions you've since deleted come under `Other answers` rather than being dropped. Every post carries an
 `Idempotency-Key` header with the reply's ID, so your app can ignore a repeat if it ever sees one.
+
+### Notion and Airtable
+
+Paste the link of a database (Notion) or a table (Airtable) instead of a webhook, and each reply becomes a row.
+
+| | Notion | Airtable |
+| --- | --- | --- |
+| Link | Open the database as a full page, then copy its link | Open the table, copy the address bar |
+| Token | A connection from notion.so/profile/integrations that can read, update and insert content | A token from airtable.com/create/tokens with this base, `data.records:write`, `schema.bases:read` and `schema.bases:write` |
+| Also | In the database: ⋯ → Connections → add it | |
+
+Columns are matched by name. Missing ones are added as text. If you change a column's type, answers are turned into
+it when they fit (a number, a date, a pick); anything that doesn't fit goes in `Other answers`. The token travels
+inside your collector key and goes only to Notion or Airtable. To use a different one, set the `SEND_KEY` secret.
 
 ## Things that go wrong, and what it does
 

@@ -9,7 +9,7 @@
     "test": "node test.mjs",
     "test:online": "node test.mjs --online",
     "verify": "node verify.mjs",
-    "test:collector": "node collector/test.mjs"
+    "test:collector": "node collector/test.mjs && node collector/tables.test.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

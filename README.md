@@ -52,11 +52,41 @@ Needs Node 20 or newer. No other dependencies; `esbuild` is only used by `verify
 ## Send replies to your app around the clock
 
 [`collector/`](collector) holds a Cloudflare Worker you deploy in your own account. It opens a form's new replies
-with the form's keys and posts them to Zapier, Make, Slack, Discord or any webhook, each one once, in order,
+with the form's keys and posts them to Notion, Airtable, Zapier, Make, Slack, Discord or any webhook, each one once, in order,
 with retries when your app is down. Setup, and every edge case it handles, are in
 [collector/README.md](collector/README.md).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Luneswan/becyde-crypto)
+
+## Read replies with your own code
+
+`read.mjs` gives your script each new reply, opened on your own computer or server. Nothing to deploy.
+
+1. In becyde, open the form's replies → **⋯** → **Export** → **Send to an app** → **Always on**. Leave the link
+   empty and press **Make key**. Keep the key secret: it opens this form's replies.
+2. Run it:
+
+```sh
+git clone https://github.com/Luneswan/becyde-crypto && cd becyde-crypto
+BECYDE_KEY=bcol1.… node read.mjs            # one JSON object per line
+BECYDE_KEY=bcol1.… node read.mjs --csv      # CSV
+BECYDE_KEY=bcol1.… node read.mjs --watch    # keeps running
+```
+
+or in your code:
+
+```js
+import { readReplies } from "./read.mjs";
+await readReplies(process.env.BECYDE_KEY, async (reply) => {
+  // { Sent: "2026-…", From: "Anonymous", "Your question": "The answer", …, "Reply ID": "…" }
+  await db.insert(reply);
+});
+```
+
+Each reply is given out once, and counts as taken only when your function finishes without an error. If it throws,
+the reply comes again next time. If your computer loses its connection right after, the same reply can come twice,
+so use `Reply ID` to skip one you have. Your own devices still get every reply. Works in Node 20 or newer; it needs
+no packages.
 
 ## Reporting a problem
 
