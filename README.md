@@ -52,8 +52,8 @@ Needs Node 20 or newer. No other dependencies; `esbuild` is only used by `verify
 ## Send replies to your app around the clock
 
 [`collector/`](collector) holds a Cloudflare Worker you deploy in your own account. It opens a form's new replies
-with the form's keys and posts them to Notion, Airtable, Zapier, Make, Slack, Discord or any webhook, each one once, in order,
-with retries when your app is down. Setup, and every edge case it handles, are in
+with the form's keys and posts them to Notion, Airtable, GitHub, Linear, Telegram, Google Chat, Microsoft Teams, Slack, Discord, Zapier, Make or
+any webhook, each one once, in order, with retries when your app is down. Setup, and every edge case it handles, are in
 [collector/README.md](collector/README.md).
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Luneswan/becyde-crypto)

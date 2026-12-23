@@ -15,12 +15,13 @@
 import { openFrom, openDoc, verify, b64u } from "../crypto.js";
 import { blobSealed, openBlob } from "../tlock.js";
 import { tableOf, tableWriter } from "./tables.js";
+import { appOf, appWriter } from "./apps.js";
 
 export const API = "https://becyde.com/api/";
 export const LIMITS = { requests: 40, replies: 10, sealed: 1, page: 10, tries: 3 };
 const TEXT = new Set(["heading", "text", "divider", "page"]); // blocks that aren't questions
 const PER_FIELD = { full: 600, short: 120 };
-const CAP = { slack: 3900, discord: 1990 };
+const CAP = { slack: 3900, discord: 1990, gchat: 3900, teams: 8000 };
 const inbox = (id) => "https://becyde.com/r/" + id;
 
 // a problem that ends this run. kind: key (setup), gone (removed from the form), relay (becyde), app (your app),
@@ -68,8 +69,8 @@ export async function run(env, { fetcher = fetch, store = memory(), limits = LIM
   const k = readKey(env.BECYDE_KEY);
   const to = String(env.SEND_TO || k.to || "").trim();
   const local = !!env.BECYDE_API && /^http:\/\/127\.0\.0\.1:\d+\//.test(to); // tests only: a catch server on this machine
-  if (!deliver && !local && !/^https:\/\/[^\s/]+\.[^\s/]+/.test(to)) throw new Stop("No webhook link. Set SEND_TO to the link from Zapier, Make, Slack or Discord, or your Notion or Airtable link.", "key");
-  const kind = kindOf(to), db = deliver ? null : tableOf(to), auth = String(env.SEND_KEY || k.auth || "").trim();
+  if (!deliver && !local && !/^https:\/\/[^\s/]+\.[^\s/]+/.test(to)) throw new Stop("No webhook link. Set SEND_TO to the link from your app (Zapier, Make, Slack, Discord, Google Chat, Microsoft Teams), or the link of your Notion database, Airtable table, GitHub repository, Linear team or Telegram channel.", "key");
+  const kind = kindOf(to), db = deliver ? null : tableOf(to) || appOf(to), auth = String(env.SEND_KEY || k.auth || "").trim();
   if (db && !auth) throw new Stop(db.name + " needs an access token. Make a new collector key in becyde with the token, or set SEND_KEY.", "key");
 
   // every outgoing request goes through here: counted (the free plan allows 50 per run) and given a time limit
@@ -91,13 +92,13 @@ export async function run(env, { fetcher = fetch, store = memory(), limits = LIM
     if (!r.ok) throw new Stop("becyde answered " + r.status + ". Trying again soon.", "relay", retryAfter(r));
     try { return await r.json(); } catch { throw new Stop("becyde's answer was cut short. Trying again soon.", "relay"); }
   };
-  const write = db ? tableWriter(db, auth, { call, sleep }) : null;
+  const write = !db ? null : (db.app === "notion" || db.app === "airtable" ? tableWriter : appWriter)(db, auth, { call, sleep });
   // one reply to where it goes: your code, a table, or a webhook link. Returns how much it had to be shortened.
   const send = async (h, reply, id) => {
     if (deliver) { await deliver(body("json", h, reply, id, 0, k.id), id); return 0; }
     if (!write) return post(kind, to, h, reply, id, k.id, call, sleep);
     for (let level = reply.stub ? 2 : 0; level <= 2; level++) if (await write(body("json", h, reply, id, level, k.id))) return level;
-    throw new Stop(db.name + " refused the row. Check that its columns can be written to.", "link");
+    throw new Stop(db.name + (["notion", "airtable"].includes(db.app) ? " refused the row. Check that its columns can be written to." : " refused even a short note. Check the link and the token."), "link");
   };
   const ack = (id) => relay(`forms/${k.id}/ack`, { ids: [id] });
 
@@ -232,6 +233,8 @@ export function kindOf(url) {
   const host = u.hostname.toLowerCase().replace(/\.$/, "");
   if (host === "hooks.slack.com") return "slack";
   if (/^(ptb\.|canary\.)?discord(app)?\.com$/.test(host) && u.pathname.startsWith("/api/webhooks/")) return "discord";
+  if (host === "chat.googleapis.com" && u.pathname.startsWith("/v1/spaces/")) return "gchat";
+  if (/(^|\.)(powerplatform\.com|logic\.azure\.com)$/.test(host) && u.pathname.includes("/workflows/")) return "teams"; // the Workflows app in Microsoft Teams
   return "json"; // Zapier, Make, n8n, your own server: one JSON object, one key per column
 }
 
@@ -241,7 +244,7 @@ export function body(kind, h, reply, rid, level = 0, formId = "") {
   if (more) { cols.push("Other answers"); vals.push(more); }
   if (reply.stub || level >= 2) {
     const note = "New reply. It couldn't be sent here in full; open becyde to read it: " + inbox(formId);
-    return kind === "json" ? { Sent: vals[0], Note: note, "Reply ID": rid } : kind === "slack" ? { text: note } : { content: note };
+    return kind === "json" ? { Sent: vals[0], Note: note, "Reply ID": rid } : kind === "slack" || kind === "gchat" ? { text: note } : kind === "teams" ? card([["", note]]) : { content: note };
   }
   if (kind === "json") {
     const o = fields(cols, vals);
@@ -250,9 +253,14 @@ export function body(kind, h, reply, rid, level = 0, formId = "") {
     return o;
   }
   const per = level ? PER_FIELD.short : PER_FIELD.full, cap = CAP[kind];
+  if (kind === "teams") { // a card of plain text runs: Teams reads no Markdown, links or mentions in them
+    const rows = []; let n = 0;
+    for (let i = 0; i < cols.length; i++) { if (!vals[i]) continue; const v = String(vals[i]).trim(), t = v.length > per ? v.slice(0, per - 1) + "…" : v; n += t.length + cols[i].length; if (n > cap) { rows.push(["", "The rest is in becyde."]); break; } rows.push([cols[i], t]); }
+    return card(rows);
+  }
   // Slack reads <!channel>, <@someone> and <link|text> in text: escaped, so a reply can't ping anyone or hide a link
-  const esc = kind === "slack" ? (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : (s) => s;
-  const bold = kind === "slack" ? (s) => "*" + esc(s).replace(/[*_~`]/g, "") + "*" : (s) => "**" + s.replace(/[*_~`|]/g, "") + "**";
+  const esc = kind === "slack" ? (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : kind === "gchat" ? (s) => s.replace(/</g, "<\u200b") : (s) => s; // Google Chat reads <users/all> and <link|text>
+  const bold = kind === "slack" || kind === "gchat" ? (s) => "*" + esc(s).replace(/[*_~`]/g, "") + "*" : (s) => "**" + s.replace(/[*_~`|]/g, "") + "**";
   let text = "New reply";
   for (let i = 0; i < cols.length; i++) {
     if (!vals[i]) continue;
@@ -261,8 +269,11 @@ export function body(kind, h, reply, rid, level = 0, formId = "") {
     if (text.length + line.length > cap - 40) { text += "\n… the rest is in becyde"; break; }
     text += line;
   }
-  return kind === "slack" ? { text } : { content: text, allowed_mentions: { parse: [] } }; // no @everyone from a reply
+  return kind === "slack" || kind === "gchat" ? { text } : { content: text, allowed_mentions: { parse: [] } }; // no @everyone from a reply
 }
+const card = (rows) => ({ type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content: {
+  $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4",
+  body: [{ type: "TextBlock", text: "New reply", weight: "Bolder", size: "Medium" }, ...rows.map(([k, v]) => ({ type: "RichTextBlock", inlines: [...(k ? [{ type: "TextRun", text: k + "\n", weight: "Bolder" }] : []), { type: "TextRun", text: v }] }))] } }] });
 function fields(cols, vals) {
   const o = {}, seen = {};
   cols.forEach((c, i) => { let key = String(c || "Question").slice(0, 80); if (seen[key]) key += " " + ++seen[key]; else seen[key] = 1; o[key] = vals[i] == null ? "" : String(vals[i]); });

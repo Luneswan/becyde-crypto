@@ -126,6 +126,12 @@ export async function formSalt(key) {
   return b64u.enc(new Uint8Array(await C.digest("SHA-256", te.encode("becyde form password salt|" + key))).slice(0, 16));
 }
 let pwKey = null;
+// a locked form's front page (title and description) in the languages the owner gave it: nothing from the questions
+export function coverWords(doc) {
+  const s = doc.settings || {}, tr = {};
+  for (const [l, t] of Object.entries(s.tr || {})) if (t && (t.title || t.desc)) tr[l] = { title: t.title, desc: t.desc };
+  return { lang: s.lang, tr };
+}
 export async function sealDoc(key, doc, ownerPub) {
   const full = { ...doc, ownerPub }, s = doc.settings || {};
   if (s.access !== "password") return seal(key, full);
@@ -133,7 +139,7 @@ export async function sealDoc(key, doc, ownerPub) {
   if (pw.length < 6) throw new Error("password needed");
   if (!pwKey || pwKey.pw !== pw || pwKey.key !== key) { const salt = await formSalt(key); pwKey = { pw, key, salt, enc: (await stretch(pw, salt)).enc }; }
   const t = doc.theme || {};
-  return seal(key, { lock: 1, salt: pwKey.salt, title: doc.title, desc: doc.desc,
+  return seal(key, { lock: 1, salt: pwKey.salt, title: doc.title, desc: doc.desc, settings: coverWords(doc),
     theme: { accent: t.accent, font: t.font, base: t.base, bg: t.bg === "image" ? "tint" : t.bg }, box: await seal(pwKey.enc, full) });
 }
 // throws { lock } when it needs a password none of `pws` opens. `stretched` ([{ s: salt, k: key }]) are

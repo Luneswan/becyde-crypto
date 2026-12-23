@@ -1,7 +1,7 @@
 # becyde collector
 
-Sends a form's replies to your app (Notion, Airtable, Zapier, Make, Slack, Discord or any webhook) even when all your devices are
-off. It runs in **your own** Cloudflare account, on the free plan, so the keys and the answers never pass through
+Sends a form's replies to your app (Notion, Airtable, GitHub, Linear, Telegram, Google Chat, Microsoft Teams, Slack, Discord,
+Zapier, Make or any webhook) even when all your devices are off. It runs in **your own** Cloudflare account, on the free plan, so the keys and the answers never pass through
 anyone else's servers.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Luneswan/becyde-crypto)
@@ -81,6 +81,24 @@ Paste the link of a database (Notion) or a table (Airtable) instead of a webhook
 Columns are matched by name. Missing ones are added as text. If you change a column's type, answers are turned into
 it when they fit (a number, a date, a pick); anything that doesn't fit goes in `Other answers`. The token travels
 inside your collector key and goes only to Notion or Airtable. To use a different one, set the `SEND_KEY` secret.
+
+### GitHub, Linear and Telegram
+
+Paste the app's link and a token, and each reply becomes an issue or a message.
+
+| | Link | Token |
+| --- | --- | --- |
+| GitHub | The repository, like `github.com/you/project` | A fine-grained token for that one repository, with Issues set to read and write |
+| Linear | The team's page in Linear | A personal API key that can create issues |
+| Telegram | A public channel or group, like `t.me/yourchannel`. For a private one, the link of any message in it | Your bot's token from @BotFather. Add the bot to the channel (as an admin) or group first |
+
+In a public repository, everyone can read the issues, and so the replies. Answers are written as plain text: an
+@mention, a link, a picture or a `#12` in an answer does nothing.
+
+### Google Chat and Microsoft Teams
+
+These are webhook links, so there is no token. In Google Chat: the space's menu, *Apps & integrations*, *Webhooks*. In
+Microsoft Teams: the channel's menu, *Workflows*, the one that posts when a webhook request comes in.
 
 ## Things that go wrong, and what it does
 
