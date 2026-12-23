@@ -26,6 +26,11 @@ These are by design and are described in [CRYPTO.md](CRYPTO.md):
 
 - Whoever has a form's link can read the form. The key is in the part of the link after `#`.
 - The server sees when replies arrive and how big they are, not what they say.
+- With Google or GitHub sign-in, and with passkeys on browsers without passkey secrets, the server could unlock the
+  account's keys. With a password, a passkey secret or a Page it can't. The other choices that let the server read
+  something are listed in [CRYPTO.md](CRYPTO.md#when-the-server-can-read-more).
+- The page's code comes from the server. A malicious release could steal keys, which is why every release is listed
+  and signed, but someone has to look at the list for that to help.
 - A reply sealed until a date depends on drand's beacon for that time. If drand stopped for good, a sealed reply
   could not be opened.
 - A weak account password can be guessed offline by someone holding the vault. It is stretched with

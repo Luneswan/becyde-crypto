@@ -76,8 +76,27 @@ A form can keep replies locked until it closes, so nobody can read them early: n
 
 ## What the server sees
 
+For a private form and an account locked with a password, passkey secret or Page:
+
 - That a form exists, when it was made, and its encrypted box.
-- When replies arrive and how big they are.
+- When replies arrive and how big they are, and counts of views and starts.
+- Keyed hashes of a sender's network and device, so blocks work. Raw IP addresses are never stored.
 - Account handles, and the parts of the vault listed above.
 
-It never sees a form's questions, a reply's answers, or any key that opens them.
+It never sees the form's questions, a reply's answers, or any key that opens them.
+
+### When the server can read more
+
+Each of these is a choice, and the app says so before it's turned on:
+
+| Choice | What the server can then read |
+| --- | --- |
+| A **Public** form (profile and feed) | The form's questions: its link is kept with the key. Replies stay sealed to the owner. |
+| A **link preview** | The title, first question and picture shown in the preview. |
+| **Sign in with Google or GitHub** | The vault key is derived on the server from the provider's ID and a server secret, so the server **could** unlock that account's keys, and with them its replies. |
+| A **passkey without passkey secrets** (older browsers) | The server helps unlock the vault after checking the passkey, so the same applies. The account's Passkeys list says which kind each one is. |
+| **Describe it** and **Change with AI** | What you type and, for changes, the form's questions, look and settings. They go to an AI model on Cloudflare and aren't kept. Never replies. |
+| A form **designed by an outside assistant** (MCP) or **imported** from a link | The questions, as they pass through. The draft travels in the link and isn't stored; its pictures are, for up to a week. The form's keys are made later, in the owner's browser. |
+| **Reporting** a message | That one message, through its own key (above). |
+
+Profiles and follows are readable by the server and aren't encrypted.
