@@ -1,7 +1,7 @@
 // GitHub, Linear and Telegram: each reply becomes an issue or a message, through the app's own API and a token.
 // Paste the link of a repository, a Linear team, or a Telegram channel or group instead of a webhook link.
 // Anyone can answer a form, so nothing here lets an answer ping people, hide a link or change the layout.
-import { Stop, retryAfter } from "./core.js";
+import { Stop, retryAfter, asJson } from "./core.js";
 
 export function appOf(link) {
   let u; try { u = new URL(String(link || "").trim()); } catch { return null; }
@@ -44,7 +44,7 @@ export function appWriter(t, auth, { call, sleep }) {
   const ask = async (url, body, headers = {}) => {
     for (let tries = 0; ; tries++) {
       let r;
-      try { r = await call(url, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", "user-agent": "becyde-collector", ...headers } }); }
+      try { r = await call(url, { method: "POST", body: asJson(body), headers: { "content-type": "application/json", "user-agent": "becyde-collector", ...headers } }); }
       catch (e) { if (e instanceof Stop) throw e; throw new Stop(`Couldn't reach ${t.name} (${e.name === "TimeoutError" ? "it took too long" : "network"}). The reply waits on becyde and goes next time.`, "app"); }
       let j = null; try { j = await r.json(); } catch { /* not JSON */ }
       const wait = retryAfter(r) || (Number(j?.parameters?.retry_after) || 0) * 1000, slow = r.status === 429 || (r.status === 403 && (wait || r.headers.get("x-ratelimit-remaining") === "0"));

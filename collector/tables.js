@@ -5,7 +5,7 @@
 // answer is turned into it (a number, a date, a pick) when it fits. An answer that doesn't fit, or a column that
 // can't be written (a formula, say), lands in "Other answers" instead of being dropped.
 
-import { Stop, retryAfter } from "./core.js";
+import { Stop, retryAfter, asJson } from "./core.js";
 
 const NOTION = "https://api.notion.com/v1/", NOTION_V = "2025-09-03", AIR = "https://api.airtable.com/v0/";
 export const OTHER = "Other answers";
@@ -78,7 +78,7 @@ export function tableWriter(t, auth, { call, sleep }) {
     for (let tries = 0; ; tries++) {
       let r;
       try {
-        r = await call(url, { method, body: body ? JSON.stringify(body) : undefined, headers: { authorization: "Bearer " + auth, "content-type": "application/json",
+        r = await call(url, { method, body: body ? asJson(body) : undefined, headers: { authorization: "Bearer " + auth, "content-type": "application/json",
           "user-agent": "becyde-collector", ...(t.app === "notion" ? { "notion-version": NOTION_V } : {}) } });
       } catch (e) { if (e instanceof Stop) throw e; throw new Stop(`Couldn't reach ${t.name} (${e.name === "TimeoutError" ? "it took too long" : "network"}). The reply waits on becyde and goes next time.`, "app"); }
       if (r.ok) { try { return await r.json(); } catch { return {}; } }

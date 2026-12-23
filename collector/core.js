@@ -274,11 +274,14 @@ export function body(kind, h, reply, rid, level = 0, formId = "") {
 const card = (rows) => ({ type: "message", attachments: [{ contentType: "application/vnd.microsoft.card.adaptive", contentUrl: null, content: {
   $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4",
   body: [{ type: "TextBlock", text: "New reply", weight: "Bolder", size: "Medium" }, ...rows.map(([k, v]) => ({ type: "RichTextBlock", inlines: [...(k ? [{ type: "TextRun", text: k + "\n", weight: "Bolder" }] : []), { type: "TextRun", text: v }] }))] } }] });
-function fields(cols, vals) {
-  const o = {}, seen = {};
-  cols.forEach((c, i) => { let key = String(c || "Question").slice(0, 80); if (seen[key]) key += " " + ++seen[key]; else seen[key] = 1; o[key] = vals[i] == null ? "" : String(vals[i]); });
+// one column per question, whatever they're called: two with one name are numbered, and "Reply ID" is ours
+export function fields(cols, vals) {
+  const o = Object.create(null);
+  cols.forEach((c, i) => { const name = String(c || "Question").slice(0, 80); let key = name; for (let n = 2; key in o || key === "Reply ID"; n++) key = name + " " + n; o[key] = vals[i] == null ? "" : String(vals[i]); });
   return o;
 }
+// what is sent, without halves of an emoji: text is cut to fit in places, and some apps refuse the whole message for one
+export const asJson = (x) => JSON.stringify(x, (_, v) => (typeof v === "string" ? v.replace(/[\ud800-\udbff](?![\udc00-\udfff])/g, "") : v));
 
 // post one reply. Returns the level that went through. Throws Stop when the app can't take it now.
 async function post(kind, url, h, reply, rid, formId, call, sleep) {
@@ -286,7 +289,7 @@ async function post(kind, url, h, reply, rid, formId, call, sleep) {
     for (let tries = 0; ; tries++) {
       let r;
       try {
-        r = await call(url, { method: "POST", body: JSON.stringify(body(kind, h, reply, rid, level, formId)),
+        r = await call(url, { method: "POST", body: asJson(body(kind, h, reply, rid, level, formId)),
           headers: { "content-type": "application/json", "user-agent": "becyde-collector", "idempotency-key": rid } });
       } catch (e) { if (e instanceof Stop) throw e; throw new Stop("Couldn't reach your app (" + (e.name === "TimeoutError" ? "it took too long" : "network") + "). The reply waits on becyde and goes next time.", "app"); }
       r.body?.cancel?.().catch?.(() => {});
