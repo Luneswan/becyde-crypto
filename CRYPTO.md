@@ -40,6 +40,11 @@ When an owner reports a message that breaks the zero-tolerance rules, their devi
 ECDH secret (`messageKey`), never the owner's own key. The server can then open and check that one message and
 nothing else.
 
+The sender's own device also checks before sending. A message it stops isn't sent, and its words stay on the device
+unless the sender is banned: then the device sends the server the messages it stopped in the last 30 days, as plain
+text over TLS. The server keeps only those that fail the same check, encrypted with a key it holds (so the operator
+can read them), for up to 90 days or until the ban is lifted.
+
 ## Replies sealed until a date
 
 A form can keep replies locked until it closes, so nobody can read them early: not the owner, and not becyde
@@ -83,7 +88,9 @@ For a private form and an account locked with a password, passkey secret or Page
 - Keyed hashes of a sender's network and device, so blocks work. Raw IP addresses are never stored.
 - Account handles, and the parts of the vault listed above.
 
-It never sees the form's questions, a reply's answers, or any key that opens them.
+It never sees the form's questions, a reply's answers, or any key that opens them. The exception is messages behind a
+zero-tolerance ban ("Reporting a message", above). With such a ban it also keeps the city the network points to, the kind
+of device, its language and the network's name, for up to a year.
 
 ### When the server can read more
 
@@ -98,5 +105,6 @@ Each of these is a choice, and the app says so before it's turned on:
 | **Describe it** and **Change with AI** | What you type and, for changes, the form's questions, look and settings. They go to an AI model on Cloudflare and aren't kept. Never replies. |
 | A form **designed by an outside assistant** (MCP) or **imported** from a link | The questions, as they pass through. The draft travels in the link and isn't stored; its pictures are, for up to a week. The form's keys are made later, in the owner's browser. |
 | **Reporting** a message | That one message, through its own key (above). |
+| **Being banned** (not a choice) | The messages behind the ban, also the ones the sender's device stopped (above). |
 
 Profiles and follows are readable by the server and aren't encrypted.

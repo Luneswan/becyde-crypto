@@ -282,5 +282,13 @@ await ok("the salt is the same on every save, so a stretched key keeps working a
   assert.equal(s1, s2); assert.equal(s1, await formSalt(key));
   assert.notEqual(await formSalt(key), await formSalt(await newSymKey()), "different forms, different salts");
 });
+await ok("an order reads as amounts, and the role from an Apply button is passed on", async () => {
+  const { row, others, answerText } = await import("./core.js");
+  assert.equal(answerText({ "Morning cup": 2, Bowl: 1 }, "items"), "2 \u00d7 Morning cup, 1 \u00d7 Bowl");
+  assert.equal(answerText({ Mon: "Yes" }, "matrix"), "Mon: Yes");
+  const h = header({ blocks: [{ id: "item", type: "items", title: "What" }] }), r = { answers: { item: { Cup: 3 } }, hidden: { role: "Barista", item: "Cup", other: "x" } };
+  assert.equal(row(h, r)[2], "3 \u00d7 Cup"); assert.equal(others(h, r), "Role: Barista");
+  assert.equal(others(header({ blocks: [], settings: { hidden: ["role"] } }), { hidden: { role: "Barista" } }), "");
+});
 
 console.log(`\n${pass} passed`);

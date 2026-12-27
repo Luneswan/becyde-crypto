@@ -216,7 +216,9 @@ export function row(h, r) {
 // answers to questions the form no longer has (deleted since): kept, never dropped
 export function others(h, r) {
   const ids = new Set(h.qs.map((q) => q.id));
-  return Object.keys(r.answers || {}).filter((id) => !ids.has(id)).map((id) => answerText(r.answers[id])).filter(Boolean).join("; ");
+  // a site's Apply or Order button names the role or the thing; a form without a question for it still passes it on
+  const via = ["role", "item"].filter((k) => !ids.has(k) && !h.hidden.includes(k) && typeof r.hidden?.[k] === "string" && r.hidden[k]).map((k) => `${k === "role" ? "Role" : "Item"}: ${r.hidden[k].slice(0, 200)}`);
+  return [...via, ...Object.keys(r.answers || {}).filter((id) => !ids.has(id)).map((id) => answerText(r.answers[id]))].filter(Boolean).join("; ");
 }
 export function answerText(v, type, depth = 0) {
   if (v == null || v === "") return "";
@@ -224,6 +226,7 @@ export function answerText(v, type, depth = 0) {
   if (typeof v === "object" && !Array.isArray(v) && ("data" in v || "vid" in v) && "name" in v) return typeof v.name === "string" && v.name ? v.name : "File";
   if (type === "ranking" && Array.isArray(v)) return v.map((x, i) => `${i + 1}. ${answerText(x, "", depth + 1)}`).join("  ");
   if (Array.isArray(v)) return v.map((x) => answerText(x, "", depth + 1)).join(", ");
+  if (type === "items" && typeof v === "object") return Object.entries(v).map(([o, n]) => `${answerText(n, "", depth + 1)} \u00d7 ${o}`).join(", ");
   if (typeof v === "object") return Object.entries(v).map(([q, a]) => `${q}: ${answerText(a, "", depth + 1)}`).join("; ");
   return String(v);
 }
